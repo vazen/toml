@@ -11,7 +11,7 @@ import {
 
 import { Orientation as VazenOrientation } from './orientation';
 import { VazenTomlProjectV0_3_0 } from './specification/vazen-toml-project-v0-3-0';
-import { TomlTable, TomlValue } from './toml-from-text';
+import { TomlTable } from './toml-from-text';
 import { knownKeysOnly, VazenAttributes } from './vazen-attributes';
 import type { VazenEquipment } from './vazen-equipment';
 import { VazenDimensions, VazenPosition } from './vazen-geometry';
@@ -21,11 +21,7 @@ import { VazenProductSelector } from './vazen-site';
 
 const VERSION = '0.3.0' as const;
 
-// Any key a table's schema does not name.
-const OtherKeys = S.Record(S.String, TomlValue);
-
-// Each table's schema, reached through the file's, so the keys treated as
-// standard and the shapes read and written are the file's own.
+// The versioned file schema defines each table's standard keys.
 const TomlProject = VazenTomlProjectV0_3_0;
 const TomlProduct = TomlProject.schema.fields.products.schema.value;
 const TomlProductImages = TomlProduct.schema.fields.images.schema;
@@ -35,15 +31,17 @@ const TomlFixture = TomlProject.schema.fields.fixtures.schema.value;
 const TomlEquipment = TomlFixture.schema.fields.equipment.schema.value;
 const TomlSite = TomlEquipment.schema.fields.sites.schema.value;
 
+// The file and model schemas validate the values on either side of this conversion.
+const Table = S.Record(S.String, S.Unknown);
+
 // Reads a table's keys beyond `fields` into `attributes`, and writes them back
 // beside the fields, refusing an attribute named for a field, which would
-// overwrite it. The table's own schema, composed before this, checks what is
-// written and puts its fields in the file's order.
+// overwrite it.
 const withAttributes = (fields: S.Struct.Fields) => {
   const isField = (key: string) => Record.has(fields, key);
-  return TomlTable.pipe(
+  return Table.pipe(
     S.decodeTo(
-      S.StructWithRest(S.Struct({ attributes: TomlTable }), [OtherKeys]).pipe(
+      S.StructWithRest(S.Struct({ attributes: Table }), [Table]).pipe(
         S.check(
           S.makeFilter(({ attributes }) =>
             A.findFirst(Record.keys(attributes), isField).pipe(
@@ -99,8 +97,7 @@ const VazenFacingsFromTomlFacings = S.Struct({
   wide: S.OptionFromOptionalKey(S.Finite),
 }).pipe(knownKeysOnly);
 
-const VazenSiteFromTomlSite = TomlSite.pipe(
-  S.decodeTo(withAttributes(TomlSite.schema.fields)),
+const VazenSiteFromTomlSite = withAttributes(TomlSite.schema.fields).pipe(
   S.decodeTo(
     S.Struct({
       attributes: VazenAttributes,
@@ -118,9 +115,8 @@ const VazenSiteFromTomlSite = TomlSite.pipe(
 
 const VazenEquipmentFromTomlEquipment: S.Codec<
   VazenEquipment,
-  typeof TomlEquipment.Encoded
-> = TomlEquipment.pipe(
-  S.decodeTo(withAttributes(TomlEquipment.schema.fields)),
+  typeof Table.Encoded
+> = withAttributes(TomlEquipment.schema.fields).pipe(
   S.decodeTo(
     S.Struct({
       attributes: VazenAttributes,
@@ -136,8 +132,9 @@ const VazenEquipmentFromTomlEquipment: S.Codec<
   ),
 );
 
-const VazenFixtureFromTomlFixture = TomlFixture.pipe(
-  S.decodeTo(withAttributes(TomlFixture.schema.fields)),
+const VazenFixtureFromTomlFixture = withAttributes(
+  TomlFixture.schema.fields,
+).pipe(
   S.decodeTo(
     S.Struct({
       attributes: VazenAttributes,
@@ -152,8 +149,9 @@ const VazenFixtureFromTomlFixture = TomlFixture.pipe(
   ),
 );
 
-const VazenProductImageFromTomlProductImageTable = TomlProductImageTable.pipe(
-  S.decodeTo(withAttributes(TomlProductImageTable.schema.fields)),
+const VazenProductImageFromTomlProductImageTable = withAttributes(
+  TomlProductImageTable.schema.fields,
+).pipe(
   S.decodeTo(
     S.Struct({ attributes: TomlTable, url: S.String }).pipe(knownKeysOnly),
   ),
@@ -187,10 +185,9 @@ const VazenProductImagesFromTomlProductImages = S.Struct({
 }).pipe(knownKeysOnly);
 
 // `description` is a standard key of the file and an attribute of the project.
-const VazenProductFromTomlProduct = TomlProduct.pipe(
-  S.decodeTo(
-    withAttributes(Struct.omit(TomlProduct.schema.fields, ['description'])),
-  ),
+const VazenProductFromTomlProduct = withAttributes(
+  Struct.omit(TomlProduct.schema.fields, ['description']),
+).pipe(
   S.decodeTo(
     S.Struct({
       attributes: VazenAttributes,

@@ -9,6 +9,13 @@ Changes to the `@vazen/toml` npm package, published as `@vazen-ai/toml` up to
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-20
+
+### Changed
+
+- TOML reads and writes were about 3–4 times faster in benchmarks on 360-site
+  projects.
+
 ## [0.5.0] - 2026-11-24
 
 ### Added

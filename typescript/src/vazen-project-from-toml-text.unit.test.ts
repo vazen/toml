@@ -277,6 +277,13 @@ deep = 3
   // Built without TypeScript's checks, as a JavaScript caller might.
   it.each([
     [
+      'a symbol-keyed attribute',
+      (project: VazenProject) => ({
+        ...project,
+        attributes: { [Symbol('sku')]: 'A1' },
+      }),
+    ],
+    [
       'a key a project does not have',
       (project: VazenProject): unknown => ({ ...project, version: '0.3.0' }),
     ],
